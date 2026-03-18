@@ -1,0 +1,76 @@
+repos:
+  # ── Secret scanning — blocks commits containing credentials ──────────────────
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.2
+    hooks:
+      - id: gitleaks
+
+  # ── General file hygiene ─────────────────────────────────────────────────────
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-json
+      - id: detect-private-key
+
+  # ── Local hooks ───────────────────────────────────────────────────────────────
+  - repo: local
+    hooks:
+      # TypeScript type checking — frontend
+      - id: tsc-frontend
+        name: TypeScript check (frontend)
+        entry: bash -c 'cd frontend && pnpm typecheck'
+        language: system
+        pass_filenames: false
+        files: '^frontend/.*\.(ts|tsx)$'
+
+      # TypeScript type checking — backend
+      - id: tsc-backend
+        name: TypeScript check (backend)
+        entry: bash -c 'cd backend && pnpm typecheck'
+        language: system
+        pass_filenames: false
+        files: '^backend/.*\.(ts)$'
+
+      # ESLint — frontend
+      - id: eslint-frontend
+        name: ESLint (frontend)
+        entry: bash -c 'cd frontend && pnpm exec eslint --fix --max-warnings=0'
+        language: system
+        files: '^frontend/.*\.(ts|tsx)$'
+        pass_filenames: false
+
+      # ESLint — backend
+      - id: eslint-backend
+        name: ESLint (backend)
+        entry: bash -c 'cd backend && pnpm exec eslint --fix --max-warnings=0'
+        language: system
+        files: '^backend/.*\.(ts)$'
+        pass_filenames: false
+
+      # Block console.log in committed source code
+      - id: no-console
+        name: No console.log in source
+        entry: 'console\.(log|warn|error|info|debug)'
+        language: pygrep
+        types: [ts]
+        exclude: '\.(test|spec)\.(ts|tsx)$'
+
+      # Block hardcoded localhost URLs in source (not in config/test files)
+      - id: no-hardcoded-localhost
+        name: No hardcoded localhost URLs
+        entry: 'http://localhost'
+        language: pygrep
+        types: [ts]
+        exclude: '\.(test|spec|config)\.(ts|tsx|js)$'
+
+      # Python linting — ai-service
+      - id: ruff
+        name: Ruff (ai-service)
+        entry: bash -c 'cd ai-service && python -m ruff check . --fix'
+        language: system
+        files: '^ai-service/.*\.py$'
+        pass_filenames: false

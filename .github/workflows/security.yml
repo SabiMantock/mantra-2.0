@@ -1,0 +1,97 @@
+name: Security Gates
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  security:
+    name: Security & Quality Gates
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # full history required for secret scanning
+
+      # ── 1. Secret scanning ────────────────────────────────────────────────────
+      - name: Scan for secrets (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ── 2. Node + pnpm setup ──────────────────────────────────────────────────
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: latest
+          run_install: false
+
+      - name: Get pnpm store path
+        id: pnpm-cache
+        run: echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+
+      # ── 3. Install dependencies ───────────────────────────────────────────────
+      - name: Install frontend dependencies
+        run: cd frontend && pnpm install --frozen-lockfile
+
+      - name: Install backend dependencies
+        run: cd backend && pnpm install --frozen-lockfile
+
+      # ── 4. CVE scanning ───────────────────────────────────────────────────────
+      - name: pnpm audit (frontend)
+        run: cd frontend && pnpm audit --audit-level=high
+
+      - name: pnpm audit (backend)
+        run: cd backend && pnpm audit --audit-level=high
+
+      # ── 5. SAST — static security analysis ───────────────────────────────────
+      - name: Semgrep SAST
+        uses: semgrep/semgrep-action@v1
+        with:
+          config: p/nodejs p/react p/typescript p/owasp-top-ten
+
+      # ── 6. TypeScript type check ──────────────────────────────────────────────
+      - name: TypeScript check (frontend)
+        run: cd frontend && pnpm typecheck
+
+      - name: TypeScript check (backend)
+        run: cd backend && pnpm typecheck
+
+      # ── 7. Lint ───────────────────────────────────────────────────────────────
+      - name: ESLint (frontend)
+        run: cd frontend && pnpm lint
+
+      - name: ESLint (backend)
+        run: cd backend && pnpm lint
+
+      # ── 8. Tests ──────────────────────────────────────────────────────────────
+      - name: Run frontend tests
+        run: cd frontend && pnpm test -- --coverage --run
+
+      - name: Run backend tests
+        run: cd backend && pnpm test
+
+      # ── 9. Python setup + AI service scan ────────────────────────────────────
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: pip audit (ai-service)
+        run: |
+          pip install pip-audit
+          cd ai-service && pip-audit -r requirements.txt

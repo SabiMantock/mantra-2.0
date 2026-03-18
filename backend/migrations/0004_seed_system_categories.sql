@@ -1,0 +1,3 @@
+-- System categories are seeded per user at registration via application logic.
+-- income: Salary, Freelance, Investment, Other Income
+-- expense: Housing, Food & Drink, Transport, Entertainment, Healthcare, Shopping, Utilities, Other
